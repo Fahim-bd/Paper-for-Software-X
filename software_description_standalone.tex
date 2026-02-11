@@ -1,0 +1,113 @@
+% ============================================================================
+%  SoftwareX Paper: Automated MFP-Based AMR Framework for DSMC
+%  Compile with: pdflatex -> bibtex -> pdflatex -> pdflatex
+% ============================================================================
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{longtable}
+\usepackage{lineno}
+
+\journal{SoftwareX}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Automated Mean Free Path-Based Adaptive Mesh Refinement Framework
+       for GPU-Accelerated DSMC Simulations}
+
+\author[und]{Fahim Shahriyar\corref{cor1}}
+\ead{fahim.shahriyar@und.edu}
+\author[und]{Chonglin Zhang}
+\cortext[cor1]{Corresponding author}
+
+\affiliation[und]{organization={Mechanical Engineering Department,
+                   University of North Dakota},
+             city={Grand Forks},
+             state={ND},
+             postcode={58202},
+             country={USA}}
+
+\begin{abstract}
+Adaptive mesh refinement (AMR) is essential for accurate Direct Simulation
+Monte Carlo (DSMC) simulations, where computational cell sizes must remain
+comparable to the local mean free path. In rarefied plume flows, large
+density variations produce strong spatial changes in the mean free path,
+making uniform meshes inefficient and often unable to resolve key flow
+features, especially in plume cores and plume--surface interaction regions.
+
+This work presents an automated AMR framework that generates unstructured
+meshes using a physics-based refinement criterion derived from the local
+mean free path. The framework is built on the open-source meshing tool Gmsh
+and supports both two-dimensional and three-dimensional geometries while
+ensuring DSMC resolution requirements are satisfied throughout the domain.
+
+The complete workflow is implemented through a Bash-based automation script
+that allows users to define geometry or mesh location, number of GPUs, and
+refinement parameters through a single input file. Mesh generation,
+adaptive refinement, partitioning, and solver execution are performed
+automatically and support parallel execution on multi-core CPUs and GPUs.
+
+By refining the mesh only where required by the local flow physics, the
+proposed framework improves accuracy while controlling computational cost.
+The software provides a practical and reproducible tool for automated mesh
+generation in DSMC simulations and enables efficient parametric studies of
+rarefied plume and plume--surface interaction problems.
+\end{abstract}
+
+\begin{keyword}
+Adaptive mesh refinement \sep
+Mean free path \sep
+Unstructured meshes \sep
+Direct Simulation Monte Carlo \sep
+GPU computing
+\end{keyword}
+
+\end{frontmatter}
+
+%% Metadata table (SoftwareX requirement)
+\section*{Metadata}
+\label{sec:metadata}
+
+\begin{table}[H]
+\small
+\begin{tabular}{ll}
+\hline
+\textbf{Nr.} \quad \textbf{Code metadata description} & \textbf{Metadata} \\
+\hline
+C1 \quad Current code version                  & v1.0.0 \\
+C2 \quad Permanent link to code/repository     & \url{https://github.com/ComputationalGasDynamicsLab/Mesh_adaptation_with_GMSH} \\
+C3 \quad Permanent link to Reproducible Capsule & N/A \\
+C4 \quad Legal Code License                    & N/A \\
+C5 \quad Code versioning system used           & Git \\
+C6 \quad Software code languages, tools, and services used
+         & Bash 4.4+, Python 3.x, Gmsh 4.11.1, ParaView \\
+C7 \quad Compilation requirements              & Gmsh binary, Comet DSMC solver, pvpython \\
+C8 \quad Link to developer documentation       & N/A \\
+C9 \quad Support email for questions           & fahim.shahriyar@und.edu \\
+\hline
+\end{tabular}
+\end{table}
+
+%% ---- Main body ----
+\input{software_description.tex}
+
+%% ---- Declaration ----
+\section*{Declaration of Competing Interest}
+The authors declare that they have no known competing financial interests
+or personal relationships that could have appeared to influence the work
+reported in this paper.
+
+%% ---- References ----
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

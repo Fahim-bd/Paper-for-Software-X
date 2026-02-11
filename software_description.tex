@@ -1,0 +1,1143 @@
+% ============================================================================
+%  SoftwareX Paper: Automated MFP-Based AMR Framework for DSMC Simulations
+% ============================================================================
+
+\section{Motivation and Significance}
+\label{sec:motivation}
+
+Direct Simulation Monte Carlo (DSMC) is a widely used numerical technique
+for modeling rarefied and non-equilibrium gas flows in regimes where
+continuum assumptions are no longer valid. By simulating molecular motion
+and collisions statistically, DSMC provides high-fidelity predictions for
+flows ranging from free-molecular to near-continuum
+conditions~\cite{bird1994molecular}. A fundamental requirement of the DSMC
+method is that the computational cell size must remain on the order of the
+local mean free path, and the simulation time step must be smaller than the
+local mean collision time, to ensure physically meaningful collision
+statistics and numerical accuracy~\cite{bird1994molecular}. Failure to
+satisfy these constraints can lead to inaccurate macroscopic quantities,
+particularly in regions with strong gradients.
+
+In many practical DSMC applications, the flow field exhibits extreme
+spatial non-uniformity. Rarefied plume flows are a representative example,
+where gas expands rapidly from a nozzle into a low-pressure environment. In
+such cases, the gas density can vary by several orders of magnitude between
+the nozzle exit and the downstream region, leading to equally large
+variations in the local mean free path. Near the nozzle exit and close to
+solid surfaces, very fine spatial resolution is required, while much
+coarser resolution is sufficient farther away. Uniform meshes sized to
+satisfy the most restrictive region therefore result in excessive
+computational cost and memory usage, while meshes chosen too coarsely fail
+to resolve critical flow features. This fundamental inefficiency motivates
+the use of adaptive mesh refinement (AMR).
+
+AMR has long been recognized as an effective strategy for improving
+computational efficiency while maintaining solution accuracy by
+concentrating resolution only where it is required. In computational fluid
+dynamics and multiphysics simulations, AMR has been successfully applied to
+problems involving shocks, boundary layers, turbulence, and multi-scale
+physics~\cite{zhang2021amrex,olsen2022amr}. In DSMC simulations, AMR is
+particularly attractive because the local mean free path provides a direct,
+physics-based refinement criterion tied to DSMC validity
+requirements~\cite{bird1994molecular}. Previous work has shown that
+refinement strategies based on physically meaningful metrics can
+significantly improve accuracy while reducing computational
+cost~\cite{henry2023pelec}. However, many existing AMR implementations
+remain solver-specific or require extensive manual tuning, which limits
+their general applicability and reproducibility.
+
+Recent advances in high-performance DSMC solvers have further increased the
+need for robust and automated meshing workflows. In this work, all DSMC
+simulations are performed using the Comet code, a modern DSMC solver
+designed for large-scale simulations on both CPU and GPU architectures
+using distributed unstructured meshes~\cite{zhang2024comet}. Comet adopts a
+mesh-centric approach in which particles are associated with unstructured
+simplex elements, enabling efficient parallel execution and improved
+geometric fidelity near solid boundaries. The extension of Comet to
+three-dimensional unstructured meshes further enables realistic nozzle and
+surface geometries to be simulated
+efficiently~\cite{zhang2025comet3d}. Despite these capabilities, the
+accuracy and efficiency of Comet simulations remain strongly dependent on
+the quality of the computational mesh, particularly for flows with large
+spatial variations in density and mean free path.
+
+The primary motivation of this work is to address this challenge by
+developing an automated, physics-based AMR framework that simplifies and
+standardizes mesh generation for DSMC simulations using Comet. The
+framework directly uses the local mean free path to define target cell
+sizes, ensuring that DSMC resolution requirements are enforced throughout
+the computational domain~\cite{bird1994molecular}. Mesh generation and
+refinement are performed using the open-source tool
+Gmsh~\cite{geuzaine2009gmsh}, which supports both two-dimensional and
+three-dimensional unstructured meshes and allows refinement to be driven by
+spatially varying size fields. By decoupling the AMR procedure from the
+DSMC solver implementation, the framework improves portability and allows
+the same refinement strategy to be reused across different flow
+configurations.
+
+To improve usability and reproducibility, the complete mesh refinement and
+simulation workflow is implemented through a single automation script.
+Users specify geometry, flow conditions, and refinement parameters through
+a unified input file. The framework then automatically performs mesh
+generation, adaptive refinement, mesh partitioning, and execution of the
+Comet DSMC solver. This design reduces the level of user expertise required
+to generate DSMC-compliant meshes and enables efficient parametric studies,
+particularly for large-scale simulations executed on multi-core CPUs and
+GPUs.
+
+As a representative application, the AMR framework is demonstrated for
+nozzle--surface plume impingement simulations, a canonical plume--surface
+interaction problem commonly studied in laboratory experiments. In this
+configuration, a rarefied exhaust plume expands from a nozzle and impinges
+on a flat surface, producing strong local gradients and transitional flow
+regimes near the impingement region. Experimental studies have shown that
+such flows are highly sensitive to local
+resolution~\cite{cuesta2025plume}, making them a challenging and suitable
+benchmark for AMR strategies. In this work, simulation results obtained
+using the automated AMR framework and the Comet DSMC solver are compared
+against available experimental measurements, demonstrating that the
+proposed approach can accurately capture key flow features while
+maintaining controlled computational cost.
+
+
+% ============================================================================
+\section{Software Description}
+\label{sec:software_description}
+
+\subsection{Overview and Design Philosophy}
+\label{sec:overview}
+
+The adaptive mesh refinement (AMR) software developed in this work is
+designed to automate mesh generation and refinement for Direct Simulation
+Monte Carlo (DSMC) simulations using a physics-based criterion derived from
+the local mean free path. The primary goal of the framework is to reduce
+user intervention while ensuring that DSMC resolution requirements are
+consistently satisfied across flow domains with strong spatial
+non-uniformity.
+
+The AMR workflow is organized around an iterative loop that couples DSMC
+simulation output with mesh regeneration. Starting from an initial
+simulation mesh, macroscopic flow quantities are sampled from the DSMC
+solution produced by the Comet code. Among these quantities, the local mean
+free path is extracted and used as the refinement metric. A spatially
+varying size field is then constructed, where the target element size is
+defined as a user-specified multiple of the local mean free path. This size
+field is passed to Gmsh, which generates a new unstructured mesh that
+adapts resolution locally while preserving geometric boundaries.
+
+To improve usability and reproducibility, the entire workflow is controlled
+through a single input file. Users specify geometry files, simulation
+scripts, mesh filenames, refinement parameters, and the number of AMR
+iterations directly in the input file, eliminating the need to modify the
+main automation scripts. The framework automatically detects directory
+paths and required executables, including the Gmsh binary and partitioning
+utilities, reducing setup overhead. Mesh generation and DSMC simulation can
+be initiated from an initial mesh or resumed from an existing refined mesh
+at any stage of the workflow.
+
+The software supports both serial and partitioned meshes. For parallel
+simulations, the generated Gmsh meshes are automatically converted into
+formats compatible with Comet's unstructured mesh infrastructure and
+partitioned using the PUMIPic-based partitioning tools. This allows the
+same AMR workflow to be used seamlessly for single-processor runs as well
+as multi-GPU simulations using MPI. Optional post-processing features are
+included to automatically generate time-resolved visualization files when
+needed.
+
+Overall, the AMR framework decouples mesh adaptation from solver-specific
+implementation details while remaining fully compatible with the Comet DSMC
+code. By automating mesh regeneration, partitioning, and solver execution,
+the software enables efficient and reproducible DSMC simulations for
+problems involving large variations in local mean free path.
+
+\subsection{Software Architecture}
+\label{sec:architecture}
+
+The pipeline ties together four main software components, each handling a
+distinct stage of the workflow:
+
+\begin{enumerate}
+  \item \textbf{Gmsh} (version 4.11.1)~\cite{geuzaine2009gmsh}: an
+        open-source three-dimensional finite-element mesh generator. Gmsh
+        reads a geometry description file (\texttt{.geo}) and produces an
+        unstructured triangular (2-D) or tetrahedral (3-D) mesh in its
+        native \texttt{.msh} format. For the adaptive iterations, a second
+        \texttt{.geo} file is used that merges a scalar background field
+        (stored in Gmsh's \texttt{.pos} format) to prescribe the desired
+        local element size.
+
+  \item \textbf{Comet}: a GPU-accelerated DSMC solver built on the PUMIPic
+        particle-in-cell framework and
+        Kokkos~\cite{trott2022kokkos} for portable performance across CPU
+        and GPU architectures. Comet reads the mesh together with a
+        namelist-style input file (\texttt{comet.input}) that specifies
+        flow conditions, species data, boundary types, and diagnostic
+        parameters. The solver writes per-timestep field data in the VTK
+        Unstructured Grid (\texttt{.vtu}) format, organised into
+        \texttt{step\_*} sub-directories.
+
+  \item \textbf{ParaView / pvpython}: the ParaView Python interface is used
+        for headless (batch) post-processing. A dedicated Python script
+        (\texttt{final.py}) loads the simulation output through a ParaView
+        Data (\texttt{.pvd}) collection file, samples the last converged
+        timestep, and exports all cell-centred fields to a comma-separated
+        values (CSV) file.
+
+  \item \textbf{Automation layer} (\texttt{all\_run.sh},
+        \texttt{build\_pvd\_from\_steps.sh}, \texttt{final.py}): a set of
+        Bash and Python scripts that orchestrate the above tools. The
+        master script \texttt{all\_run.sh} reads its settings from a
+        Fortran-namelist-style input file (\texttt{amr\_pipeline.input}),
+        supports command-line overrides, and manages mesh generation,
+        solver execution, result archiving, MFP extraction, and adaptive
+        re-meshing in a fully automated loop.
+\end{enumerate}
+
+\noindent
+Figure~\ref{fig:pipeline_flowchart} shows the complete workflow. A single
+invocation of the master script carries out all steps, from the initial
+uniform mesh to the final adapted mesh, without user interaction.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.75\textwidth]{pipeline_flowchart.png}
+  \caption{Flowchart of the MFP-driven adaptive mesh refinement pipeline.
+           Orange boxes denote Gmsh mesh-generation steps, red boxes the
+           DSMC solver runs, green boxes the post-processing and
+           data-conversion stages, and the purple diamond the iteration
+           control. Steps~5--9 are repeated for a user-specified number of
+           AMR loops.}
+  \label{fig:pipeline_flowchart}
+\end{figure}
+
+\subsection{Software Functionalities}
+\label{sec:functionalities}
+
+The pipeline provides the following core functionalities:
+
+\begin{itemize}
+
+  \item \textbf{Configurable Input System.}
+        All simulation and pipeline parameters are specified in a single
+        namelist-style input file (\texttt{amr\_pipeline.input}). Users can
+        set the number of AMR iterations, paths to geometry files, mesh
+        names, solver launch scripts, and post-processing options without
+        modifying any source code. Every parameter can also be overridden
+        via command-line flags or environment variables, which simplifies
+        integration with job schedulers on HPC clusters.
+
+  \item \textbf{Uniform Mesh Generation.}
+        In the first iteration the pipeline invokes Gmsh on a standard
+        geometry file (\texttt{.geo}) to produce a uniform unstructured
+        mesh. The geometry file defines the computational domain---for
+        example, a 2-D axisymmetric domain with inlet, outlet,
+        symmetric-axis, and wall boundaries---along with a global
+        characteristic element length. Gmsh discretises the domain and
+        writes a \texttt{.msh} file that is directly consumed by the DSMC
+        solver.
+
+  \item \textbf{DSMC Solver Execution.}
+        The pipeline launches the Comet solver through user-supplied MPI
+        run scripts. These scripts specify the number of MPI ranks, Kokkos
+        threading options, mesh partitioning files, and other
+        solver-specific arguments. Standard output is captured to log files
+        for later inspection. The solver produces VTU field files at
+        user-defined diagnostic intervals, each stored in a separate
+        timestep directory.
+
+  \item \textbf{Time-Series Assembly.}
+        After each solver run, the helper script
+        \texttt{build\_pvd\_from\_steps.sh} scans the result directory for
+        \texttt{step\_*} folders, collects the VTU files matching a
+        configurable glob pattern, and writes a ParaView Data collection
+        (\texttt{.pvd}) file that indexes every timestep. This PVD file
+        serves as the single entry point for all subsequent
+        post-processing.
+
+  \item \textbf{Mean Free Path Extraction.}
+        The Python script \texttt{final.py}, executed via
+        \texttt{pvpython}, loads the PVD file and advances to the final
+        (converged) timestep. It converts cell data to point data, exports
+        all field variables to a raw CSV file, and then filters this CSV to
+        retain only the spatial coordinates ($x$,~$y$,~$z$) and the mean
+        free path column. The column name is configurable, accommodating
+        different solver output conventions.
+
+  \item \textbf{Background Field Generation.}
+        The filtered MFP data is converted into a Gmsh \texttt{.pos}
+        (``parsed view'') file. Each row of the CSV becomes a scalar point
+        (\texttt{SP}) entry of the form
+        \texttt{SP(x, y, z)\{$\lambda$\}}, where $\lambda$ is the local
+        mean free path. An optional multiplicative scaling factor can be
+        applied at this stage---for instance, to enforce a safety margin so
+        that cell sizes remain a specified fraction of the local MFP.
+
+  \item \textbf{Adaptive Mesh Generation.}
+        A second Gmsh geometry file (\texttt{.geo}) describes the same
+        domain but includes the directive \texttt{Merge\;"mfp.pos"}, which
+        loads the scalar background field. The field is registered as a
+        \texttt{PostView} Gmsh field and set as the
+        \texttt{Background\;Field}. All other mesh-size sources (points,
+        curvature, boundary extension) are disabled, and user-defined
+        minimum and maximum element sizes are enforced. When Gmsh meshes
+        this geometry, it interpolates the background field at every point
+        in the domain and adjusts the local element size accordingly. The
+        result is a mesh in which cells are small where the MFP is short
+        (e.g.\ near walls and in high-density shock regions) and coarse
+        where the MFP is large (e.g.\ in the far field).
+
+  \item \textbf{Iterative Refinement Loop.}
+        The pipeline repeats the sequence of solver execution, MFP
+        extraction, background-field generation, and adaptive re-meshing
+        for a user-specified number of loops (default: 3). At each
+        iteration the mesh adapts more closely to the flow-field gradients.
+        Backup copies of every intermediate mesh are saved automatically,
+        and the corresponding simulation results are archived in separate
+        directories, so the full refinement history is preserved.
+
+  \item \textbf{Result Archiving.}
+        After every solver run (both on the uniform mesh and on each
+        adaptive mesh), the pipeline copies the live result directory to a
+        timestamped archive folder (e.g.\
+        \texttt{output\_normal1\_result}, \texttt{output\_amr1\_result}).
+        This prevents results from being overwritten in subsequent
+        iterations and allows the user to compare flow fields across
+        different levels of mesh adaptation.
+
+  \item \textbf{Optional Mesh Partitioning.}
+        For multi-GPU runs, the pipeline can optionally invoke the PUMIPic
+        partition tools (\texttt{from\_gmsh} and
+        \texttt{print\_pumipic\_partition}) to generate the \texttt{.dmg},
+        \texttt{.smb}, and \texttt{.ptn} files required by the solver. The
+        number of partitions is parsed automatically from the solver
+        launch-script name or set explicitly in the input file.
+
+  \item \textbf{Robustness and Portability.}
+        The master script uses strict Bash error handling
+        (\texttt{set -euo pipefail}), validates all file paths before use,
+        and auto-detects the Gmsh binary location by searching common
+        installation paths. Paths are resolved to absolute form throughout,
+        so the pipeline can be launched from any working directory. Log
+        files are written for every stage, making it straightforward to
+        diagnose failures.
+
+\end{itemize}
+
+\subsection{Workflow Summary}
+\label{sec:workflow}
+
+The complete pipeline, illustrated in
+Fig.~\ref{fig:pipeline_flowchart}, operates as follows. Given a geometry
+description and an initial characteristic element size, Gmsh generates a
+uniform triangular mesh (Step~1). The DSMC solver runs on this mesh to
+produce a steady-state flow field (Step~2). The per-timestep VTU outputs
+are assembled into a PVD collection (Step~3), and the results are archived
+(Step~4). The ParaView Python interface then extracts the mean free path at
+every mesh node and writes a Gmsh-compatible scalar background field
+(Steps~5--6). Gmsh re-meshes the domain using this background field so
+that each cell approximates the local mean free path in size (Step~7). The
+solver runs again on the adapted mesh (Step~8), the results are archived
+(Step~9), and the cycle returns to Step~5 if additional iterations remain.
+
+Because the mean free path is a fundamental length scale in rarefied gas
+dynamics---it governs the validity of the collision-rate sampling and the
+spatial resolution of macroscopic gradients---aligning the mesh to the MFP
+distribution directly addresses two of the most common sources of error in
+DSMC: cells that are too large to capture local gradients and cells that
+are unnecessarily small in low-density regions, wasting computational
+resources.
+
+\subsection{Implementation Details}
+\label{sec:implementation}
+
+Table~\ref{tab:software_metadata} lists the main software components and
+their versions. The pipeline itself consists of approximately 800~lines of
+Bash (\texttt{all\_run.sh}, \texttt{build\_pvd\_from\_steps.sh}) and
+120~lines of Python (\texttt{final.py}). No compiled code is required
+beyond the pre-existing Gmsh binary and the Comet solver executable.
+
+\begin{table}[h]
+\centering
+\caption{Software components used in the AMR pipeline.}
+\label{tab:software_metadata}
+\begin{tabular}{lll}
+\hline
+Component & Version / Tool & Role \\
+\hline
+Gmsh          & 4.11.1              & Mesh generation (uniform and adaptive) \\
+Comet         & (in-house)          & GPU-accelerated DSMC solver \\
+ParaView      & pvpython (5.x+)     & Headless post-processing \\
+Python        & 3.x                 & CSV filtering, POS generation \\
+Bash          & 4.4+                & Pipeline orchestration \\
+PUMIPic       & (in-house)          & Mesh partitioning (optional) \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Detailed Structure of the Master Script (\texttt{all\_run.sh})}
+\label{sec:all_run_detail}
+
+The master automation script \texttt{all\_run.sh} is the central component
+of the AMR pipeline, orchestrating every stage from initial mesh generation
+through iterative adaptive refinement. The script is written in Bash with
+strict error handling (\texttt{set~-euo~pipefail}) and comprises
+approximately 770~lines of code organized into the following logical
+blocks:
+
+\begin{enumerate}
+
+  \item \textbf{Configuration Loading and CLI Parsing.}
+        The script implements a two-pass argument parser. On the first
+        pass it identifies the \texttt{-{}-input} flag and loads the
+        corresponding namelist-style input file
+        (\texttt{amr\_pipeline.input}) via the \texttt{load\_input\_file()}
+        function. This parser strips comments (lines beginning with
+        \texttt{\#} or \texttt{!}), ignores Fortran namelist delimiters
+        (\texttt{\&}/\texttt{/}), and extracts key--value pairs, converting
+        parameter names to lowercase for case-insensitive matching.
+        Surrounding quotation marks on string values are automatically
+        removed. On the second pass, any explicit command-line flags
+        override the corresponding input-file values, ensuring that users
+        can customize individual parameters without editing the file.
+        Additionally, every parameter can be set through environment
+        variables, enabling seamless integration with HPC job schedulers
+        and batch queuing systems.
+
+  \item \textbf{Auto-Detection of External Tools.}
+        The function \texttt{detect\_gmsh\_binary()} automatically
+        locates the Gmsh executable by first checking the system
+        \texttt{PATH}, then searching a prioritized list of directories
+        (the base directory, \texttt{\$HOME/gmsh}, subdirectories up to
+        four levels deep) using the \texttt{find} command. Similarly, the
+        PUMIPic utilities (\texttt{from\_gmsh},
+        \texttt{print\_pumipic\_partition}) are auto-detected by scanning
+        the partition-script contents and common installation paths. This
+        eliminates the need for users to hard-code tool locations in the
+        input file.
+
+  \item \textbf{Path Resolution and Validation.}
+        All file paths specified in the input are resolved to absolute
+        form via the \texttt{abs\_path()} helper function. Before entering
+        the main loop, the script validates that the geometry files
+        (\texttt{.geo}), case launch scripts, the \texttt{final.py}
+        post-processing script, and the \texttt{pvpython} executable all
+        exist and are accessible. Missing files trigger an immediate error
+        message and script termination, preventing silent failures
+        mid-pipeline.
+
+  \item \textbf{Optional Refinement from Existing Results.}
+        When the \texttt{-{}-refine-from} option is provided (pointing to
+        a directory or a compressed archive such as \texttt{.tar.gz} or
+        \texttt{.zip}), the script extracts those results into a seed
+        directory under the result root. The first iteration then skips
+        the normal mesh generation and solver run, proceeding directly to
+        MFP extraction and adaptive re-meshing. This feature is
+        particularly useful for resuming an AMR campaign from a previously
+        converged solution or for starting refinement from a
+        high-resolution baseline simulation.
+
+  \item \textbf{Main Iterative Loop.}
+        The core of the script is a \texttt{for} loop that executes
+        \texttt{LOOPS} iterations (default: 3). Each iteration proceeds
+        through the following stages:
+
+        \begin{enumerate}
+          \item[(a)] \textit{Normal mesh generation}: Gmsh is invoked on
+                the standard \texttt{.geo} file to produce a uniform
+                triangular mesh. A backup copy of this mesh is saved with
+                an iteration-numbered suffix. The mesh is then partitioned
+                (if multi-GPU mode is enabled) and the DSMC solver is
+                launched via the user-supplied MPI run script. This step
+                is performed only in the first iteration.
+
+          \item[(b)] \textit{Result archiving}: After the solver
+                completes, a PVD collection file is assembled from the
+                per-timestep VTU outputs using
+                \texttt{build\_pvd\_from\_steps.sh}. The live result
+                directory is then copied to a timestamped archive folder
+                (e.g.\ \texttt{output\_normal1\_result}).
+
+          \item[(c)] \textit{MFP extraction and POS generation}: The
+                \texttt{convert\_results\_to\_pos()} function invokes
+                \texttt{pvpython} with \texttt{final.py} to load the PVD
+                file, export all cell-centred fields to a raw CSV, filter
+                out the mean free path column, apply the user-specified
+                scaling factor (\texttt{pos\_scale}), and write the Gmsh
+                \texttt{.pos} background-field file.
+
+          \item[(d)] \textit{Adaptive mesh generation}: Gmsh is invoked on
+                the AMR \texttt{.geo} file (which merges the
+                \texttt{.pos} background field) to produce the refined
+                mesh. A backup copy is saved and the mesh is optionally
+                partitioned.
+
+          \item[(e)] \textit{AMR solver run and archiving}: The DSMC solver
+                runs on the adapted mesh and the results are archived
+                (e.g.\ \texttt{output\_amr1\_result}). The pipeline then
+                returns to step~(c) for the next iteration.
+        \end{enumerate}
+
+  \item \textbf{Mesh Partitioning.}
+        When \texttt{partition\_mesh = true}, the \texttt{run\_partition()}
+        function is called after every mesh generation (both normal and
+        AMR). This function invokes the PUMIPic utility
+        \texttt{from\_gmsh} to convert the Gmsh \texttt{.msh} file into a
+        model (\texttt{.dmg}) and serial mesh (\texttt{.smb}), then calls
+        \texttt{print\_pumipic\_partition} to generate a partition file
+        (\texttt{.ptn}) with the specified number of parts. The partition
+        count is either set explicitly in the input file or automatically
+        parsed from the run-script filename (extracting the \texttt{nparts=N}
+        pattern). The resulting \texttt{.ptn} file is copied to the base
+        directory so the solver can locate it at launch time.
+
+  \item \textbf{Logging and Diagnostics.}
+        Standard output and standard error from every major operation
+        (Gmsh meshing, solver execution, POS conversion) are captured via
+        \texttt{tee} to timestamped log files stored in a dedicated
+        \texttt{logs/} directory. This allows post-mortem debugging of any
+        stage without re-running the pipeline.
+
+\end{enumerate}
+
+The Gmsh geometry files are intentionally kept simple. The uniform mesh
+file defines points, lines, curve loops, a planar surface, and named
+physical groups for boundary identification. The adaptive mesh file is
+identical except for the addition of three directives: (i)
+\texttt{Merge\;"mfp.pos"} to load the MFP background field, (ii)
+\texttt{Background\;Field\;=\;1} to activate it, and (iii)
+\texttt{Mesh.CharacteristicLengthMin} /
+\texttt{Mesh.CharacteristicLengthMax} to bound the element size. This
+minimal modification ensures that any existing Gmsh geometry can be
+converted to an AMR-capable geometry with three additional lines.
+
+
+\subsection{Pipeline Configuration: Input Parameters}
+\label{sec:input_parameters}
+
+The behaviour of the entire pipeline is controlled through a single input
+file, \texttt{amr\_pipeline.input}, written in a Fortran-namelist-style
+format. This design was chosen so that users familiar with scientific
+computing conventions can modify the pipeline without reading the
+shell-script source code. Table~\ref{tab:input_params} provides a complete
+reference of every parameter, its default value, and a description of what
+it controls internally.
+
+{\small
+\begin{longtable}{p{3.2cm} p{3.2cm} p{7.4cm}}
+\caption{Complete description of \texttt{amr\_pipeline.input} parameters.
+         All paths can be absolute or relative to the base directory.}
+\label{tab:input_params} \\
+\hline
+\textbf{Parameter} & \textbf{Default} & \textbf{Description} \\
+\hline
+\endfirsthead
+\multicolumn{3}{l}{\small\itshape Table~\ref{tab:input_params} (continued)} \\[2pt]
+\hline
+\textbf{Parameter} & \textbf{Default} & \textbf{Description} \\
+\hline
+\endhead
+\hline
+\endfoot
+
+\texttt{base\_dir} & (auto-detected) &
+  Root directory of the project. When left blank, the script auto-detects
+  the directory by searching for a \texttt{gmsh/} sub-folder starting from
+  the current working directory and then the script's own location. All
+  other relative paths are resolved against this directory. \\[4pt]
+
+\texttt{loops} & \texttt{3} &
+  Number of adaptive mesh refinement iterations to perform. In each loop
+  the pipeline runs the DSMC solver, extracts the mean free path,
+  regenerates the mesh, and runs the solver again on the adapted mesh.
+  Increasing this value allows the mesh to converge more closely to the
+  steady-state MFP distribution, at the cost of additional solver
+  runs. \\[4pt]
+
+\texttt{gmsh\_bin} & (auto-detected) &
+  Full path to the Gmsh binary executable. When left blank, the script
+  searches the system \texttt{PATH}, common installation directories
+  (\texttt{\$HOME/gmsh}, \texttt{./gmsh}), and up to four levels of
+  sub-directories. \\[4pt]
+
+\texttt{pumi\_bin} & (auto-detected) &
+  Path to the directory containing the PUMIPic mesh-conversion utilities
+  \texttt{from\_gmsh} and \texttt{print\_pumipic\_partition}. These tools
+  are only needed when \texttt{partition\_mesh = true}. \\[4pt]
+
+\texttt{geo\_file} & \texttt{2d\_axisym.geo} &
+  Gmsh geometry file used to generate the initial uniform mesh. This file
+  defines the domain shape, boundary labels, and a global characteristic
+  element length. \\[4pt]
+
+\texttt{geo\_file\_amr} & {\footnotesize\texttt{2d\_axisym\_amr.geo}} &
+  Gmsh geometry file used for all adaptive mesh generations. Identical to
+  \texttt{geo\_file} except for three added directives for loading the MFP
+  background field. \\[4pt]
+
+\texttt{sim\_mesh} & \texttt{2d\_axisym.msh} &
+  File name of the uniform mesh consumed by the DSMC solver. \\[4pt]
+
+\texttt{sim\_mesh\_amr} & {\footnotesize\texttt{2d\_axisym\_amr.msh}} &
+  File name of the adaptive mesh consumed by the solver during AMR
+  iterations. \\[4pt]
+
+\texttt{case\_script} & (user-defined run script) &
+  Shell script that launches the DSMC solver on the uniform mesh (e.g.\ \texttt{run\_centos\_gmsh\_nparts\allowbreak{}=1\_groupsize=1.sh}). \\[4pt]
+
+\texttt{case\_script\_amr} & (user-defined run script) &
+  Same as \texttt{case\_script} but points to the adaptive mesh file (e.g.\ \texttt{run\_centos\_gmsh\_nparts\allowbreak{}=1\_groupsize=1\_amr.sh}). \\[4pt]
+
+\texttt{partition\_mesh} & \texttt{false} &
+  Boolean flag controlling whether automatic mesh partitioning is
+  performed for multi-GPU execution. \\[4pt]
+
+\texttt{partition\_parts} & \texttt{4} &
+  Number of mesh partitions to create; should match the total number of
+  GPUs or MPI ranks. \\[4pt]
+
+\texttt{pos\_scale} & \texttt{1.0} &
+  Multiplicative factor applied to every MFP value before writing the
+  \texttt{.pos} file. Values less than 1.0 yield finer cells relative to
+  the local MFP; values greater than 1.0 yield coarser cells. \\[4pt]
+
+\end{longtable}
+}
+
+\noindent
+The input file uses the standard \texttt{\&namelist ... /} delimiters.
+Lines beginning with \texttt{\#} or \texttt{!} are treated as comments. The
+parser is case-insensitive for parameter names and automatically strips
+surrounding quotation marks from string values. This design makes the input
+file self-documenting and familiar to anyone who has worked with
+Fortran-based simulation codes.
+
+
+\subsection{Multi-GPU Execution and Scalability}
+\label{sec:multi_gpu}
+
+\subsubsection{The Role of GPUs in DSMC}
+
+A Graphics Processing Unit (GPU) is a massively parallel processor
+originally designed for rendering graphics but now widely used for
+general-purpose scientific computing. A single modern GPU (e.g.\ NVIDIA
+A100 or H100) contains thousands of processing cores that can execute
+millions of lightweight threads simultaneously. This architecture is
+ideally suited to the DSMC method, where the computational
+work---moving particles, sorting them into cells, selecting collision
+pairs, and computing post-collision velocities---is inherently
+data-parallel: each particle can be processed independently of the others
+within a given timestep.
+
+The Comet solver exploits this parallelism through the Kokkos
+performance-portability layer~\cite{trott2022kokkos}, which allows the same
+source code to run efficiently on CPUs, NVIDIA GPUs (via CUDA), and AMD
+GPUs (via HIP) without code changes. By offloading the particle operations
+to the GPU, Comet achieves substantial speedups compared to traditional
+CPU-only DSMC codes, particularly for large-scale problems with millions of
+simulation particles.
+
+\subsubsection{Distributing Work Across Multiple GPUs}
+
+For problems that exceed the memory or computational capacity of a single
+GPU, Comet supports distributed execution across multiple GPUs using the
+Message Passing Interface (MPI). The computational domain is decomposed
+into sub-domains, each assigned to one MPI rank, and each MPI rank is
+bound to a separate GPU. The particles and cells within each sub-domain are
+processed locally on the assigned GPU, while MPI communication handles
+particle migration across sub-domain boundaries.
+
+The mesh partitioning step is critical to this process and proceeds as
+follows:
+
+\begin{enumerate}
+  \item \textbf{Mesh conversion}: The PUMIPic utility \texttt{from\_gmsh}
+        converts the Gmsh \texttt{.msh} file into a model file
+        (\texttt{.dmg}) and a serial mesh file (\texttt{.smb}).
+
+  \item \textbf{Partition generation}: The utility
+        \texttt{print\_pumipic\_partition} reads the \texttt{.dmg} and
+        \texttt{.smb} files and applies a graph-based partitioning
+        algorithm to divide the mesh into $N$ balanced sub-domains, where
+        $N$ equals the number of GPUs. The output is a \texttt{.ptn} file
+        that maps every mesh element to its assigned partition.
+
+  \item \textbf{Solver launch}: The MPI run script specifies the total
+        number of ranks (equal to the number of GPUs), the mesh file, and
+        the partition file. On HPC systems such as ALCF Polaris, a
+        GPU-affinity wrapper script ensures that each MPI rank is bound to
+        a distinct GPU.
+\end{enumerate}
+
+\noindent
+The pipeline automates all of these steps. When
+\texttt{partition\_mesh = true} in the input file, the master script
+invokes the PUMIPic tools after every mesh generation (both uniform and
+adaptive), copies the resulting \texttt{.ptn} file to the solver directory,
+and launches the solver with the appropriate multi-GPU run script. Because
+the AMR pipeline re-partitions the mesh after every adaptation step, the
+load balance is maintained even as the mesh changes between iterations.
+
+
+% ============================================================================
+\section{Illustrative Examples}
+\label{sec:examples}
+
+To demonstrate the functionality and robustness of the AMR framework, two
+representative test cases are presented. The first case uses a
+two-dimensional cylinder geometry to illustrate the behavior of the
+refinement strategy and its impact on solution accuracy. The second case
+applies the framework to a plume--surface interaction problem, where
+simulation results are compared directly with experimental data.
+
+% ----------------------------------------------------------------------------
+\subsection{Two-Dimensional Cylinder Case}
+\label{sec:cylinder}
+
+The two-dimensional cylinder case serves as a controlled benchmark to
+evaluate the effect of adaptive mesh refinement relative to a uniform mesh.
+An initial uniform mesh is generated for the cylinder geometry and used to
+perform a baseline DSMC simulation with the Comet code. Based on the
+resulting flow field, the local mean free path is extracted and used to
+drive mesh refinement with a mean free path scaling factor of five (i.e.\
+the target cell size is set to five times the local mean free path). The
+AMR process is repeated for three refinement iterations, allowing the mesh
+to progressively adapt to the flow-field structure.
+
+Figure~\ref{fig:cylinder_mesh} compares the uniform and adaptive meshes
+obtained for this case. The uniform mesh maintains a constant cell size
+throughout the domain, providing approximately equal resolution everywhere
+regardless of the local flow conditions. In contrast, the adaptive mesh
+concentrates resolution in regions where the mean free path is small,
+particularly near the cylinder surface and in the upstream bow-shock
+region. After three AMR iterations, the adaptive mesh exhibits a wide
+distribution of cell sizes, with significantly finer elements near regions
+of strong gradients while maintaining coarser resolution in the far field
+where the gas is more rarefied.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/cylinder_uniform_mesh.jpeg}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/cylinder_amr_mesh.jpeg}
+  \end{minipage}
+  \caption{Comparison of uniform mesh (left) and adaptive mesh after three
+           AMR iterations (right) for the two-dimensional cylinder case
+           with a mean free path scaling factor of~5. The adaptive mesh
+           concentrates fine elements near the cylinder surface and the
+           bow-shock region while maintaining coarser elements in the
+           far field.}
+  \label{fig:cylinder_mesh}
+\end{figure}
+
+The impact of AMR on solution quality is demonstrated through density
+contours presented in Fig.~\ref{fig:cylinder_density}. The density field
+obtained on the uniform mesh shows smoother gradients near the cylinder
+surface, where insufficient resolution causes the density variations to
+be smeared. The adaptive mesh resolves the flow structure more sharply,
+capturing the stagnation region at the front of the cylinder and the
+expansion into the wake region with greater fidelity.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/cylinder_density_uniform.jpeg}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/cylinder_density_amr.jpeg}
+  \end{minipage}
+  \caption{Density contours for the two-dimensional cylinder case obtained
+           on the uniform mesh (left) and the adaptive mesh (right). The
+           adaptive mesh produces sharper density gradients near the
+           cylinder surface and improved resolution of the wake structure.}
+  \label{fig:cylinder_density}
+\end{figure}
+
+Quantitative comparison of density profiles extracted along the stagnation
+streamline is presented in Fig.~\ref{fig:density_comparison}. The
+differences between the uniform-mesh and adaptive-mesh solutions are most
+pronounced near the cylinder surface, where the local mean free path is
+smallest and the uniform mesh fails to provide adequate resolution. The
+adaptive mesh captures a steeper density gradient approaching the surface,
+consistent with improved resolution of the near-wall region. These
+differences highlight the importance of locally refined resolution for DSMC
+accuracy in flows with strong spatial non-uniformity.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\textwidth]{pic/density_comparison.jpeg}
+  \caption{Density profiles along the stagnation streamline for the
+           two-dimensional cylinder case, comparing the uniform mesh and
+           adaptive mesh solutions. The adaptive mesh captures steeper
+           density gradients near the cylinder surface.}
+  \label{fig:density_comparison}
+\end{figure}
+
+To evaluate the parallel performance of the AMR framework, the same
+cylinder case is executed using four MPI ranks on multiple GPUs. The
+framework successfully handles mesh partitioning and solver execution for
+both the uniform and adaptive meshes at each refinement level.
+Figure~\ref{fig:cylinder_gpu} shows the partitioned uniform and adaptive
+meshes, with each color representing a distinct MPI rank (i.e.\ GPU). The
+domain decomposition distributes the mesh elements approximately equally
+among the four partitions, and the solver completes all three AMR
+iterations without manual intervention. These results confirm that the
+automated refinement process remains robust and scalable in a parallel
+computing environment.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/cylinder_gpu_uniform.jpeg}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/cylinder_gpu_amr.jpeg}
+  \end{minipage}
+  \caption{Partitioned meshes for multi-GPU execution of the
+           two-dimensional cylinder case using four MPI ranks. Left:
+           uniform mesh; right: adaptive mesh. Each color denotes a
+           separate partition assigned to a distinct GPU. The AMR framework
+           successfully re-partitions the mesh after each refinement
+           iteration.}
+  \label{fig:cylinder_gpu}
+\end{figure}
+
+
+% ----------------------------------------------------------------------------
+\subsection{Plume--Surface Interaction Case}
+\label{sec:plume}
+
+The second illustrative example focuses on a plume--surface interaction
+(PSI) problem, which represents a more challenging and physically relevant
+application for adaptive meshing. In this configuration, a rarefied exhaust
+plume of molecular nitrogen expands from a nozzle and impinges on a flat
+surface positioned perpendicular to the plume axis. The simulation is
+performed using the Comet DSMC code with an axisymmetric formulation, and
+adaptive meshing is applied with a mean free path scaling factor of one to
+ensure that the computational cell size remains on the order of the local
+mean free path throughout the domain.
+
+The flow conditions follow the experimental configuration described by
+Kannenberg and Boyd~\cite{kannenberg1999plume}. The orifice produces a
+sonic flow at its exit with a stagnation pressure of 1000~Pa and a
+stagnation temperature of 300~K ($T_0 = T_w = 300$~K), yielding an exit
+velocity of 323~m/s, a temperature of 252.2~K, and a number density of
+$1.53 \times 10^{23}$~m$^{-3}$. The orifice is circular in cross section
+with a radius of 1~mm, and the Knudsen number at the exit is
+$8 \times 10^{-3}$. The impingement surface is located at a distance of
+40~mm from the orifice, measured perpendicular to the surface. The
+impingement surface is modeled as a diffuse reflector with full
+accommodation ($\sigma = 1.0$) at a constant surface temperature equal to
+the stagnation temperature of 300~K.
+
+Figure~\ref{fig:psi_mesh} compares the uniform and adaptive meshes for the
+plume--surface interaction domain. The uniform mesh distributes cells
+evenly throughout the rectangular domain, providing identical resolution
+everywhere. The adaptive mesh, in contrast, automatically refines near the
+nozzle exit and in the impingement region where density gradients and
+non-equilibrium effects are strongest, while maintaining coarser resolution
+in the far-field region where the gas is more rarefied. This targeted
+refinement concentrates computational resources where they are most needed,
+reducing the total cell count compared to a uniform mesh that would need to
+be uniformly fine to resolve the impingement region.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/psi_uniform_mesh.jpeg}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/psi_amr_mesh.jpeg}
+  \end{minipage}
+  \caption{Comparison of uniform mesh (left) and adaptive mesh (right) for
+           the plume--surface interaction case with a mean free path scaling
+           factor of~1. The adaptive mesh concentrates fine resolution near
+           the nozzle exit (upper left) and impingement region while using
+           coarser cells in the far field.}
+  \label{fig:psi_mesh}
+\end{figure}
+
+The plume--surface interaction case is also executed in parallel using four
+MPI ranks on multiple GPUs. Figure~\ref{fig:psi_gpu} shows the partitioned
+uniform and adaptive meshes for the multi-GPU execution. The uniform mesh
+is divided into four approximately equal sub-domains, while the adaptive
+mesh partitioning accounts for the non-uniform cell distribution to
+maintain load balance. The AMR framework successfully manages mesh
+regeneration, re-partitioning, and solver execution across all refinement
+cycles, demonstrating its applicability to production-scale DSMC
+simulations.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/psi_gpu_uniform.jpeg}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{pic/psi_gpu_amr.jpeg}
+  \end{minipage}
+  \caption{Partitioned meshes for multi-GPU execution of the plume--surface
+           interaction case using four MPI ranks. Left: uniform mesh with
+           partition coloring; right: adaptive mesh showing the flow
+           velocity magnitude overlaid on the partitioned mesh. Each
+           partition is assigned to a separate GPU.}
+  \label{fig:psi_gpu}
+\end{figure}
+
+\subsubsection{Comparison with Experimental and Published DSMC Data}
+\label{sec:validation}
+
+To assess the physical accuracy of the AMR framework, simulation results
+are compared with experimental measurements and DSMC data reported by
+Kannenberg and Boyd~\cite{kannenberg1999plume}. In that study, the flat
+plate impingement configuration was investigated experimentally at the DLR
+German Aerospace Research Center, where pressure and shear stress
+measurements were taken by Legge~\cite{legge1991plume} and heat flux
+measurements were made by D\"{o}ring~\cite{doring1990plume}. The normal
+impingement case ($\beta = 90$~deg) is considered here, where both
+experimental and simulation data are taken along a radial line extending
+outward from the plume axis on the impingement surface. Pressure and
+shear-stress data are normalized by the stagnation pressure and the
+orifice-to-plate distance $L$, using the normalizations
+$\hat{p} = (p/p_0)(L/r^*)^2$ and
+$\hat{\tau} = (\tau/p_0)(L/r^*)^2$~\cite{kannenberg1999plume}.
+
+Figure~\ref{fig:surface_pressure} presents the normalized surface pressure
+distribution as a function of normalized radial distance $X/L$.
+Four data sets are shown: the free molecular analysis theory, the
+experimental measurements from DLR, the DSMC results from Kannenberg and
+Boyd~\cite{kannenberg1999plume}, and the present simulation results
+obtained using the Comet solver on the adaptive mesh. The present
+simulation captures the overall trend of the pressure distribution, showing
+a maximum near the plume axis that decays with increasing radial distance.
+Good agreement is observed between the present simulation and the reference
+DSMC results across most of the radial extent, with both numerical profiles
+following the characteristic monotonic decay. The experimental data points
+generally fall below the DSMC predictions near the axis, which is
+consistent with the observations of Kannenberg and
+Boyd~\cite{kannenberg1999plume}, who attributed this discrepancy to
+difficulties in measuring pressures at the low densities encountered far
+from the axis and to possible higher background pressures in the
+experimental facility.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{pic/surface_pressure.jpeg}
+  \caption{Normalized surface pressure distribution for normal impingement
+           ($\beta = 90$~deg). Comparison of the present simulation results
+           (solid line) with the DSMC results (squares) and experimental
+           data (circles) of Kannenberg and
+           Boyd~\cite{kannenberg1999plume}, and the free molecular analysis
+           theory (dashed line).}
+  \label{fig:surface_pressure}
+\end{figure}
+
+Figure~\ref{fig:surface_shear} shows the normalized surface shear stress
+distribution. The shear stress rises from zero at the plume axis (due to
+symmetry) to a maximum value and then decays at larger radial distances.
+The present simulation reproduces this characteristic shape and agrees well
+with the reference DSMC data from Kannenberg and
+Boyd~\cite{kannenberg1999plume}. The free molecular analysis theory
+overpredicts the shear stress at large distances from the axis, where
+collisional effects become more significant. The experimental data show the
+same general trend, with the measured values falling slightly below the
+numerical predictions, consistent with the observations reported in the
+reference study~\cite{kannenberg1999plume}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{pic/surface_shear.jpeg}
+  \caption{Normalized surface shear stress distribution for normal
+           impingement ($\beta = 90$~deg). Comparison of the present
+           simulation results (solid line) with the DSMC results (squares)
+           and experimental data (circles) of Kannenberg and
+           Boyd~\cite{kannenberg1999plume}, and the free molecular analysis
+           theory (dashed line).}
+  \label{fig:surface_shear}
+\end{figure}
+
+The surface heat flux distribution is presented in
+Fig.~\ref{fig:heat_flux}. Heat flux decreases from a maximum near the
+plume axis with increasing radial distance. The present simulation captures
+the overall decay trend and produces values that are consistent with the
+reference DSMC results in the near-axis region. At larger radial distances
+($X/L > 1.5$), statistical fluctuations become more pronounced in the
+present simulation due to the lower particle density in the far field,
+which is a known characteristic of DSMC heat flux
+calculations~\cite{kannenberg1999plume}. The free molecular analysis theory
+overpredicts the heat flux, particularly near the axis, where collisional
+effects reduce the energy transfer below the collisionless
+estimate~\cite{kannenberg1999plume}. The experimental heat flux data,
+measured using surface thermocouples~\cite{doring1990plume}, fall below
+both numerical predictions in the near-axis region, which is consistent
+with the tendency noted by Kannenberg and Boyd for the DSMC method to
+slightly overpredict surface heat flux.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.85\textwidth]{pic/heat_flux.jpeg}
+  \caption{Surface heat flux distribution for normal impingement
+           ($\beta = 90$~deg). Comparison of the present simulation results
+           (solid line) with the DSMC results (squares) and experimental
+           data (circles) of Kannenberg and
+           Boyd~\cite{kannenberg1999plume}, and the free molecular analysis
+           theory (dashed line).}
+  \label{fig:heat_flux}
+\end{figure}
+
+Taken together, the comparisons of surface pressure, shear stress, and heat
+flux demonstrate that the adaptive mesh generated by the AMR framework
+provides sufficient near-surface resolution to produce DSMC results that
+are in good agreement with both published numerical data and experimental
+measurements. The agreement is achieved without any manual mesh tuning
+specific to this problem; the AMR framework automatically identifies the
+regions requiring fine resolution based solely on the local mean free path,
+confirming that the physics-based refinement criterion is effective for
+plume--surface interaction flows.
+
+
+% ============================================================================
+\section{Impact}
+\label{sec:impact}
+
+The AMR framework developed in this work addresses a practical and
+persistent challenge in DSMC simulations: generating computational meshes
+that satisfy the cell-size constraints imposed by the local mean free path
+without incurring excessive computational cost. The impact of the software
+can be summarized along several dimensions.
+
+\begin{itemize}
+
+  \item \textbf{Removing Manual Mesh Tuning from the DSMC Workflow.}
+        In conventional DSMC practice, users must manually estimate
+        appropriate cell sizes for different regions of the computational
+        domain, often requiring trial-and-error iterations and
+        domain-specific expertise. The AMR framework eliminates this manual
+        step by extracting the mean free path directly from the DSMC
+        solution and using it to drive mesh adaptation automatically. This
+        not only saves time but also reduces the risk of human error in
+        mesh design, particularly for flows with complex spatial
+        structures.
+
+  \item \textbf{Improving Computational Efficiency.}
+        Uniform meshes must be designed to satisfy the smallest mean free
+        path anywhere in the domain, resulting in excessive cell counts and
+        high computational cost in regions where coarser resolution would
+        suffice. The AMR framework concentrates resolution only where
+        required, reducing the total number of cells while preserving
+        accuracy in critical regions such as near-surface boundary layers,
+        shock structures, and plume impingement zones. This efficiency gain
+        is particularly important for three-dimensional DSMC simulations,
+        where mesh size directly impacts memory usage and runtime.
+
+  \item \textbf{Enabling Reproducible and Automated Workflows.}
+        Because the entire mesh refinement and simulation workflow is
+        controlled through a single input file and executed by an
+        automation script, different users can reproduce identical results
+        by sharing the input file and geometry description. This
+        reproducibility is valuable for collaborative research, parametric
+        studies, and validation campaigns. The framework also supports
+        resumption from intermediate states, allowing long-running AMR
+        campaigns to be checkpointed and restarted.
+
+  \item \textbf{Supporting Multi-GPU Execution.}
+        The integration of automatic mesh partitioning with the AMR loop
+        enables the framework to be used directly on multi-GPU HPC systems
+        without additional manual steps. The mesh is re-partitioned after
+        every adaptation cycle, maintaining load balance across GPUs even
+        as the mesh changes. This capability is essential for large-scale
+        DSMC simulations where the computational domain exceeds the memory
+        capacity of a single GPU.
+
+  \item \textbf{Applicability to Plume--Surface Interaction Problems.}
+        Plume--surface interaction (PSI) problems are particularly
+        demanding for mesh generation because the flow contains localized
+        regions of strong gradients near the nozzle exit and the surface
+        impingement region, while much of the surrounding domain remains
+        relatively smooth. The AMR framework is well suited to these
+        problems, as demonstrated by the agreement between the present
+        simulation results and published experimental data for surface
+        pressure, shear stress, and heat flux. The ability to generate
+        accurate, physics-compliant meshes for PSI problems without manual
+        tuning makes the framework a practical tool for spacecraft plume
+        analysis, thruster characterization, and lunar or planetary surface
+        interaction studies.
+
+  \item \textbf{Extensibility to Other Flow Configurations.}
+        Although the present work focuses on two-dimensional cylinder flows
+        and axisymmetric plume impingement, the AMR framework is not
+        limited to these configurations. The mean-free-path-based
+        refinement criterion is general to any DSMC simulation, and the
+        Gmsh-based mesh generation supports arbitrary two-dimensional and
+        three-dimensional geometries. The same framework can therefore be
+        applied to nozzle internal flows, atmospheric re-entry vehicles,
+        micro-electromechanical systems (MEMS), and other rarefied gas
+        dynamics problems with minimal modification.
+
+\end{itemize}
+
+
+% ============================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+This work presents an automated adaptive mesh refinement (AMR) framework
+designed to improve the usability, efficiency, and reliability of Direct
+Simulation Monte Carlo (DSMC) simulations. The framework addresses a core
+challenge in DSMC modeling: maintaining computational cell sizes on the
+order of the local mean free path in flow fields with strong spatial
+non-uniformity. By using a physics-based refinement criterion derived
+directly from the mean free path, the framework ensures that DSMC
+resolution requirements are satisfied throughout the computational domain
+without relying on manual mesh tuning.
+
+The AMR workflow is fully automated and implemented through a single
+input-driven script that integrates mesh generation, refinement,
+partitioning, and solver execution. By coupling DSMC simulation output with
+Gmsh-based mesh regeneration, the framework enables iterative refinement
+cycles that adapt naturally to the evolving flow physics. Support for both
+serial and partitioned meshes allows the same workflow to be applied to
+simulations running on single processors or multiple GPUs using MPI,
+improving reproducibility and scalability for large-scale studies.
+
+The practical utility of the AMR framework is demonstrated using two test
+cases. The first, a two-dimensional cylinder flow, shows clear differences
+between uniform and adaptive meshes, with the adaptive mesh providing
+improved resolution of density gradients near the cylinder surface and in
+the wake region. The second, a nozzle--surface plume impingement
+configuration simulated with the Comet DSMC code, demonstrates the
+framework's ability to handle a physically relevant application. Surface
+quantities including pressure, shear stress, and heat flux are evaluated
+using the adaptive mesh and compared with published experimental
+measurements and DSMC results from Kannenberg and
+Boyd~\cite{kannenberg1999plume}. The agreement in overall trends and
+spatial distributions confirms that the meshes generated by the AMR
+framework provide sufficient near-surface resolution to support physically
+meaningful DSMC predictions. Both test cases are also executed
+successfully on multiple GPUs using four MPI ranks, demonstrating the
+robustness of the automated mesh partitioning and parallel execution
+capabilities.
+
+Overall, the proposed AMR framework provides a practical and reproducible
+solution for physics-consistent mesh generation in DSMC simulations. By
+reducing user intervention and enabling efficient resolution of localized
+non-equilibrium regions, the framework supports routine application of DSMC
+to complex rarefied flow problems. Future extensions of this work may
+include tighter coupling between refinement and solver time-stepping,
+additional refinement indicators beyond the mean free path, and application
+to fully three-dimensional plume--surface interaction configurations.

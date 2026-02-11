@@ -1,0 +1,95 @@
+% ============================================================================
+%  Simple article-class version (compiles with basic pdflatex)
+%  For SoftwareX submission, use software_description_standalone.tex with
+%  the elsarticle class instead.
+%
+%  Compile: pdflatex paper_simple.tex && bibtex paper_simple && pdflatex paper_simple.tex && pdflatex paper_simple.tex
+% ============================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{longtable}
+\usepackage{natbib}
+
+\title{Automated Mean Free Path-Based Adaptive Mesh Refinement Framework
+       for GPU-Accelerated DSMC Simulations}
+\author{Fahim Shahriyar \and Chonglin Zhang \\[6pt]
+        \small Mechanical Engineering Department, \\
+        \small University of North Dakota, Grand Forks, ND 58202, USA}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Adaptive mesh refinement (AMR) is essential for accurate Direct Simulation
+Monte Carlo (DSMC) simulations, where computational cell sizes must remain
+comparable to the local mean free path. In rarefied plume flows, large
+density variations produce strong spatial changes in the mean free path,
+making uniform meshes inefficient and often unable to resolve key flow
+features, especially in plume cores and plume--surface interaction regions.
+This work presents an automated AMR framework that generates unstructured
+meshes using a physics-based refinement criterion derived from the local
+mean free path. The framework is built on the open-source meshing tool Gmsh
+and supports both two-dimensional and three-dimensional geometries while
+ensuring DSMC resolution requirements are satisfied throughout the domain.
+The complete workflow is implemented through a Bash-based automation script
+that allows users to define geometry or mesh location, number of GPUs, and
+refinement parameters through a single input file. Mesh generation,
+adaptive refinement, partitioning, and solver execution are performed
+automatically and support parallel execution on multi-core CPUs and GPUs.
+By refining the mesh only where required by the local flow physics, the
+proposed framework improves accuracy while controlling computational cost.
+The software provides a practical and reproducible tool for automated mesh
+generation in DSMC simulations and enables efficient parametric studies of
+rarefied plume and plume--surface interaction problems.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Adaptive mesh refinement; Mean free path;
+Unstructured meshes; Direct Simulation Monte Carlo; GPU computing
+
+\vspace{12pt}
+
+%% Metadata table
+\noindent
+\begin{table}[H]
+\centering
+\small
+\caption*{\textbf{Metadata}}
+\begin{tabular}{p{0.5cm} p{6.5cm} p{7cm}}
+\hline
+Nr. & Code metadata description & Metadata \\
+\hline
+C1 & Current code version                  & v1.0.0 \\
+C2 & Permanent link to code/repository     & \url{https://github.com/ComputationalGasDynamicsLab/Mesh_adaptation_with_GMSH} \\
+C3 & Permanent link to Reproducible Capsule & N/A \\
+C4 & Legal Code License                    & N/A \\
+C5 & Code versioning system used           & Git \\
+C6 & Software code languages, tools, and services used
+     & Bash 4.4+, Python 3.x, Gmsh 4.11.1, ParaView \\
+C7 & Compilation requirements              & Gmsh binary, Comet DSMC solver, pvpython \\
+C8 & Link to developer documentation       & N/A \\
+C9 & Support email for questions           & fahim.shahriyar@und.edu \\
+\hline
+\end{tabular}
+\end{table}
+
+\input{software_description.tex}
+
+\section*{Declaration of Competing Interest}
+The authors declare that they have no known competing financial interests
+or personal relationships that could have appeared to influence the work
+reported in this paper.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
